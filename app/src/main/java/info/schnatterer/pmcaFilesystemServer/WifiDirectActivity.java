@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.widget.TextView;
 
@@ -28,6 +29,8 @@ public class WifiDirectActivity extends BaseActivity {
     private BroadcastReceiver stationConnectedReceiver;
     private BroadcastReceiver stationDisconnectedReceiver;
     private HttpServer httpServer;
+    private boolean receiversRegistered;
+    private boolean redirecting;
 
     @Override
     // This seems to be a sony-specific value
@@ -39,7 +42,12 @@ public class WifiDirectActivity extends BaseActivity {
         textView = (TextView) findViewById(R.id.logView);
 
         wifiManager = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-        wifiDirectManager = (DirectManager) getApplicationContext().getSystemService(DirectManager.WIFI_DIRECT_SERVICE);
+        // Match PMCADemo: resolve Sony's private service on the activity, not the application context.
+        wifiDirectManager = (DirectManager) getSystemService(DirectManager.WIFI_DIRECT_SERVICE);
+        if (wifiDirectManager == null && openP2pActivityIfAvailable()) {
+            redirecting = true;
+            return;
+        }
 
         wifiStateReceiver = new BroadcastReceiver() {
             @Override
@@ -86,15 +94,35 @@ public class WifiDirectActivity extends BaseActivity {
         httpServer = new HttpServer(this);
     }
 
+    protected boolean openP2pActivityIfAvailable() {
+        if (Build.VERSION.SDK_INT < 14 || getSystemService("wifip2p") == null) {
+            return false;
+        }
+        // A class name keeps Android 4.x P2P types out of the API 10 activity's references.
+        Intent intent = new Intent();
+        intent.setClassName(this, "info.schnatterer.pmcaFilesystemServer.WifiP2pActivity");
+        startActivity(intent);
+        finish();
+        return true;
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (redirecting) {
+            return;
+        }
+        if (wifiDirectManager == null) {
+            log("Error: Sony Wi-Fi Direct service is unavailable. Use normal Wi-Fi.");
+            return;
+        }
         registerReceiver(wifiStateReceiver, new IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION));
         registerReceiver(wifiDirectStateReceiver, new IntentFilter(DirectManager.DIRECT_STATE_CHANGED_ACTION));
         registerReceiver(groupCreateSuccessReceiver, new IntentFilter(DirectManager.GROUP_CREATE_SUCCESS_ACTION));
         registerReceiver(groupCreateFailureReceiver, new IntentFilter(DirectManager.GROUP_CREATE_FAILURE_ACTION));
         registerReceiver(stationConnectedReceiver, new IntentFilter(DirectManager.STA_CONNECTED_ACTION));
         registerReceiver(stationDisconnectedReceiver, new IntentFilter(DirectManager.STA_DISCONNECTED_ACTION));
+        receiversRegistered = true;
         wifiManager.setWifiEnabled(true);
         wifiDirectManager.setDirectEnabled(true);
         try {
@@ -108,6 +136,10 @@ public class WifiDirectActivity extends BaseActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (!receiversRegistered) {
+            return;
+        }
+        receiversRegistered = false;
         unregisterReceiver(wifiStateReceiver);
         unregisterReceiver(wifiDirectStateReceiver);
         unregisterReceiver(groupCreateSuccessReceiver);

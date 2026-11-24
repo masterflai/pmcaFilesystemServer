@@ -91,7 +91,7 @@ For local installation on the camera, build the signed variant instead:
 make apk-release-signed
 ```
 
-The app writes a log file to the SD card: `/storage/sdcard0/pmcaFilesystemServer/LOG.TXT`.
+The app writes a log file to the SD card: `/storage/sdcard0/PMCAFS/LOG.TXT`.
 
 ## Icon
 

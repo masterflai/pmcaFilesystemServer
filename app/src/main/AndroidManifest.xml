@@ -33,6 +33,10 @@
             android:name=".WifiDirectActivity"
             android:label="@string/title_activity_wifi_direct" >
         </activity>
+        <activity
+            android:name=".WifiP2pActivity"
+            android:label="@string/title_activity_wifi_direct" >
+        </activity>
     </application>
 
 </manifest>

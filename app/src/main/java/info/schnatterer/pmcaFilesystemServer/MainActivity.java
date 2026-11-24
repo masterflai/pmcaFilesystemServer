@@ -45,6 +45,7 @@ public class MainActivity extends BaseActivity implements AdapterView.OnItemClic
             @Override
             public void uncaughtException(Thread thread, Throwable throwable) {
                 StringWriter sw = new StringWriter();
+                sw.append("App version: ").append(BuildConfig.VERSION_NAME).append("\n");
                 sw.append(throwable.toString());
                 sw.append("\n");
                 throwable.printStackTrace(new PrintWriter(sw));

@@ -18,7 +18,7 @@ make apk-release-signed \
 ```
 
 Output: `app/build/outputs/apk/releaseSigned/app-releaseSigned.apk`, version
-**0.2.0-phaseA**. This is the main app, not PMCA Media Probe. Install with your
+**0.2.3-phaseA**. This is the main app, not PMCA Media Probe. Install with your
 usual PMCA workflow, or:
 
 ```bash
@@ -159,6 +159,57 @@ Renditions are generated only on demand, with native calls serialized within
 the photo component. No rendition files or persistent cache are written on the
 camera. Returned arrays are checked for JPEG signatures and an 8 MiB ceiling;
 the native API allocates them before that check. There is no full RAW decoder.
+
+## Diagnosing an immediate startup exit
+
+Version 0.2.1 fixed **crash-report capture**. The existing uncaught-exception
+handler writes the exception
+then exits the process. Previously the main app used the long folder name
+`pmcaFilesystemServer`, which failed on the tested camera, losing the report.
+
+The main app now appends crash reports to **`PMCAFS/LOG.TXT`** under the external
+storage root, using short uppercase names like the successful probe. It also
+logs the original error to Android logcat before attempting the SD write, and
+includes the app version in uncaught-exception reports.
+
+The A7II trace then identified a null `wifiDirectManager` at
+`setDirectEnabled(true)` during `WifiDirectActivity.onResume`. The application
+context's Sony service lookup had returned null. Version **0.2.2** uses activity
+context lookup, matching PMCADemo, and checks for a missing service before
+registering receivers or enabling Wi-Fi. Pausing a screen whose startup was
+skipped no longer attempts to unregister receivers or disable the missing
+service. If lookup still returns null, the screen says to use normal Wi-Fi
+instead of throwing a null-pointer exception. Successful Wi-Fi Direct operation
+after the context change still requires a camera test.
+
+The subsequent A7II test still returned a null legacy service with activity
+context. Version **0.2.3** therefore adds a separate newer `wifip2p` path, while
+preserving the legacy service for older cameras. It waits for Wi-Fi/Direct/P2P
+readiness and group information before starting HTTP and displaying credentials.
+See [Wi-Fi Direct modes and testing](wifi-direct.md) for details. The new radio
+path still needs an A7II test; the null guard alone was not a connectivity fix.
+
+If Wi-Fi Direct still fails:
+
+1. Install this updated main APK, launch normally, then reproduce the Wi-Fi
+   Direct exit once.
+2. Retrieve `/storage/sdcard0/PMCAFS/LOG.TXT` using a card reader or the working
+   normal-Wi-Fi server's filesystem route. Use the actual SD path if different.
+3. If adb is already enabled, either pull the file or collect Android logging:
+
+   ```bash
+   adb pull /storage/sdcard0/PMCAFS/LOG.TXT ./wifi-direct-crash.txt
+   adb logcat -d -v time pmcaFilesystemServer:E '*:S' > wifi-direct-logcat.txt
+   ```
+
+Share the on-screen message, or the latest exception block including its stack
+trace if the app still exits. If PMCADemo is
+available, note whether its Wi-Fi Direct mode works on the same camera: the
+server uses the same family of private Sony APIs. A missing service now produces
+an on-screen error rather than a crash report, so there may be no new exception
+in the file in that case. Host lifecycle tests verify context selection and
+safe missing-service resume/pause paths using the mock Android jar, not actual
+radio/network behavior.
 
 ## Suggested A7II validation
 

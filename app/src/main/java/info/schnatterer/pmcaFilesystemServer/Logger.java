@@ -13,8 +13,12 @@ public class Logger {
     public static final String DATE_PATTERN = "yyyy-MM-dd'T'HH:mm:ss.SSS";
 
     public static File getFile() {
-        // e.g. /storage/sdcard0/pmcaFilesystemServer/LOG.TXT
-        return new File(Environment.getExternalStorageDirectory(), "pmcaFilesystemServer/LOG.TXT");
+        return getFile(Environment.getExternalStorageDirectory());
+    }
+
+    static File getFile(File root) {
+        // Keep camera-created path components uppercase and 8.3-compatible.
+        return new File(root, "PMCAFS/LOG.TXT");
     }
 
     protected static void log(String msg) {
@@ -34,5 +38,9 @@ public class Logger {
     protected static void log(String type, String msg) { log("[" + type + "] " + msg); }
 
     public static void info(String msg) { log("INFO", msg); }
-    public static void error(String msg) { log("ERROR", msg); }
+    public static void error(String msg) {
+        // The uncaught-exception handler exits immediately; preserve the cause even if the SD write fails.
+        Log.e("pmcaFilesystemServer", msg);
+        log("ERROR", msg);
+    }
 }

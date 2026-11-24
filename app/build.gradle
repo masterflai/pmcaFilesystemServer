@@ -17,8 +17,8 @@ android {
         minSdkVersion 10
         //noinspection ExpiredTargetSdkVersion
         targetSdkVersion 23
-        versionCode 3
-        versionName "0.2.0-phaseA"
+        versionCode 6
+        versionName "0.2.3-phaseA"
     }
     buildTypes {
         release {
@@ -29,6 +29,10 @@ android {
             initWith release
             signingConfig signingConfigs.debug
         }
+    }
+    testOptions {
+        // Lifecycle guard tests use the mock Android jar, not a camera/emulator runtime.
+        unitTests.returnDefaultValues = true
     }
 }
 
