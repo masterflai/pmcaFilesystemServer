@@ -103,6 +103,23 @@ Was generated with
 * QR Code: https://stackoverflow.com/a/8800974/
 * Basic Auth: https://github.com/NanoHttpd/nanohttpd/issues/496
 
+# Native photo queries (Phase A)
+
+The main app now also exposes Sony-backed capture-date photo queries,
+original-file details, thumbnails, and previews, independently of the sync
+cursor. The computer utility requires only Python 3.7+:
+
+```bash
+python3 tools/camera_photos.py --base-url http://camera-ip:8080 --limit 10
+python3 tools/camera_photos.py --base-url http://camera-ip:8080 --from 2026-11-06 --to 2026-11-24 --all
+```
+
+See [docs/native-photo-api.md](docs/native-photo-api.md) for APK installation,
+timezone handling, rendition downloads, and validation instructions. The native
+operations have been tested on A7II; the integrated version and Sony platform
+1.1 compatibility still need camera testing. The existing sync API below keeps
+its filesystem modification-time semantics.
+
 # Planned Sync API
 
 This fork is intended to evolve the app from a human file browser into a small

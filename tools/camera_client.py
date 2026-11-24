@@ -43,8 +43,25 @@ class CameraClient(object):
     def download_url(self, path):
         return self.build_url("/api/v1/download", {"path": path})
 
+    def photos(self, captured_from=None, captured_before=None, kind="all", offset=0, limit=100):
+        params = {"kind": kind, "offset": str(offset), "limit": str(limit)}
+        if captured_from is not None:
+            params["captured_from"] = str(captured_from)
+        if captured_before is not None:
+            params["captured_before"] = str(captured_before)
+        return self.request_text("GET", "/api/v1/photos.txt", params)
+
+    def photo_info(self, photo_id):
+        return self.request_text("GET", "/api/v1/photo.txt", {"id": str(photo_id)})
+
+    def download_rendition(self, photo_id, destination_path, preview=False):
+        route = "/api/v1/preview" if preview else "/api/v1/thumbnail"
+        return self.download_url_to_path(self.build_url(route, {"id": str(photo_id)}), destination_path)
+
     def download_to_path(self, path, destination_path):
-        url = self.download_url(path)
+        return self.download_url_to_path(self.download_url(path), destination_path)
+
+    def download_url_to_path(self, url, destination_path):
         request = urllib.request.Request(url)
         try:
             with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
@@ -126,6 +143,32 @@ def parse_cursor_page(text):
             "size": int(columns[2]),
             "kind": columns[3],
         })
+    return header, entries
+
+
+def parse_photo_page(text):
+    if not text.startswith("# pmca-photos v=1 "):
+        raise ValueError("not a pmca-photos v1 response (update the camera APK)")
+    header = parse_header_fields(text)
+    if header.get("fields") != "id,captured_at,jpeg,raw" or header.get("has_more") not in ("0", "1"):
+        raise ValueError("invalid photo page header")
+    entries = []
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        columns = line.split("\t")
+        if len(columns) != 4 or columns[2] not in ("0", "1") or columns[3] not in ("0", "1"):
+            raise ValueError("invalid photo record")
+        photo_id = int(columns[0])
+        if photo_id < 0:
+            raise ValueError("negative photo ID")
+        entries.append({"id": photo_id, "captured_at": int(columns[1]),
+                        "jpeg": columns[2] == "1", "raw": columns[3] == "1"})
+    if int(header.get("count", "-1")) != len(entries):
+        raise ValueError("photo page count mismatch")
+    next_offset = int(header["next_offset"])
+    if (header["has_more"] == "1" and next_offset < 0) or (header["has_more"] == "0" and next_offset != -1):
+        raise ValueError("invalid next photo offset")
     return header, entries
 
 

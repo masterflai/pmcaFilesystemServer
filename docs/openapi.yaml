@@ -1,10 +1,12 @@
 openapi: 3.1.0
 info:
-  title: pmcaFilesystemServer Sync API
-  version: 1.0.0
+  title: pmcaFilesystemServer Sync and Photo API
+  version: 1.1.0
   description: >
     Small camera-side sync API for Sony OpenMemories / PlayMemories cameras.
-    All machine endpoints return text/plain except file downloads.
+    All machine endpoints return text/plain except file downloads and JPEG
+    renditions. Native photo browsing is independent of the singleton sync
+    cursor and uses capture timestamps rather than filesystem modification time.
 servers:
   - url: http://{cameraIp}:8080
     variables:
@@ -30,7 +32,7 @@ paths:
                   value: |
                     protocol,pmca-sync,1
                     device,Sony,ILCE-6000
-                    limits,100,200
+                    limits,100,500
                     capabilities,text,cursor,status,singleton
   /api/v1/cursor/create.txt:
     post:
@@ -52,7 +54,7 @@ paths:
             type: string
         - name: kind
           in: query
-          description: File kind filter. If omitted, the cursor defaults to media only: image, raw, and video. Use all to include other files too.
+          description: "File kind filter. If omitted, the cursor defaults to media only: image, raw, and video. Use all to include other files too."
           schema:
             type: string
             enum: [all, image, raw, video, other]
@@ -304,3 +306,156 @@ paths:
                     scanned,9823
                     emitted,100
                     remaining,145
+  /api/v1/photos.txt:
+    get:
+      summary: Query the native Sony photo catalog
+      description: >
+        Returns logical photo entries, newest capture time first. RAW+JPEG pairs
+        are one entry with both flags set. No sync cursor is created or consumed.
+        The extensionless /api/v1/photos alias is also accepted. Paging is
+        stateless and assumes the catalog does not change between requests.
+        Native ordering decides ties. catalog_count is the provider candidate
+        count before application-side kind/date checks, not a final file count.
+        Providers rejecting date selection are retried without selection and
+        filtered in application code, still without a filesystem scan.
+      parameters:
+        - name: captured_from
+          in: query
+          description: Inclusive UTC capture timestamp in Unix epoch milliseconds.
+          schema:
+            type: integer
+            format: int64
+        - name: captured_before
+          in: query
+          description: Exclusive UTC capture timestamp in Unix epoch milliseconds. Must not precede captured_from.
+          schema:
+            type: integer
+            format: int64
+        - name: kind
+          in: query
+          description: Photos containing JPEG or RAW originals. Pairs match either filter.
+          schema:
+            type: string
+            enum: [all, image, raw]
+            default: all
+        - name: offset
+          in: query
+          description: Native candidate-row offset. Follow next_offset with identical filters, rather than incrementing by response count.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Bounded TSV photo page. next_offset is -1 when exhausted. IDs belong to the current camera/card catalog, not a persistent sync identity.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                # pmca-photos v=1 count=1 catalog_count=452 has_more=1 next_offset=1 format=tsv fields=id,captured_at,jpeg,raw
+                2532	1795469647000	1	1
+        "400":
+          description: Malformed timestamp, reversed range, invalid kind, negative offset, or limit outside 1..500.
+        "405":
+          description: GET required.
+        "503":
+          description: Native catalog unavailable or unsupported on this runtime.
+  /api/v1/photo.txt:
+    get:
+      summary: Resolve one native photo into its existing original files
+      description: >
+        Accepts a numeric catalog ID, not a path or avindex URI. Returns one or
+        two filesystem-metadata records using the sync TSV record format. RAW
+        and JPEG originals are separate rows; vanished files are omitted. Paths
+        are canonicalized and confined to DCIM. captured_at remains capture time;
+        each record's mtime remains filesystem modification time. The
+        extensionless /api/v1/photo alias is also accepted.
+      parameters:
+        - $ref: '#/components/parameters/PhotoId'
+      responses:
+        "200":
+          description: Actual original paths, usable with the existing /api/v1/download endpoint.
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                # pmca-photo v=1 id=2532 captured_at=1795469647000 count=2 format=tsv fields=path,mtime,size,kind encoding=backslash
+                /storage/sdcard0/DCIM/100MSDCF/_DSC7915.JPG	1795451646000	5701632	image
+                /storage/sdcard0/DCIM/100MSDCF/_DSC7915.ARW	1795451646000	49348608	raw
+        "400":
+          description: Missing, negative, or nonnumeric ID.
+        "404":
+          description: Photo not found, or no original file remains available.
+        "405":
+          description: GET required.
+        "500":
+          description: Native file mapping could not be read or validated.
+        "503":
+          description: Native catalog unavailable or unsupported on this runtime.
+  /api/v1/thumbnail:
+    get:
+      summary: Read a native photo thumbnail
+      parameters:
+        - $ref: '#/components/parameters/PhotoId'
+      responses:
+        "200":
+          description: Native JPEG thumbnail, typically 160x120. No camera-side output file or persistent cache is created.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Missing, negative, or nonnumeric ID.
+        "404":
+          description: Photo or thumbnail unavailable.
+        "405":
+          description: GET required.
+        "500":
+          description: Invalid or oversized native rendition.
+        "503":
+          description: Native catalog unavailable or unsupported on this runtime.
+  /api/v1/preview:
+    get:
+      summary: Read a native photo preview
+      description: Falls back to the native thumbnail when the screennail is unavailable. No RAW development is performed.
+      parameters:
+        - $ref: '#/components/parameters/PhotoId'
+      responses:
+        "200":
+          description: Native JPEG preview, typically 1080 pixels tall on the tested A7II, or thumbnail fallback.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Missing, negative, or nonnumeric ID.
+        "404":
+          description: Photo and/or both renditions unavailable.
+        "405":
+          description: GET required.
+        "500":
+          description: Invalid or oversized native rendition.
+        "503":
+          description: Native catalog unavailable or unsupported on this runtime.
+components:
+  parameters:
+    PhotoId:
+      name: id
+      in: query
+      required: true
+      description: Numeric ID from a current /api/v1/photos.txt result.
+      schema:
+        type: integer
+        format: int64
+        minimum: 0

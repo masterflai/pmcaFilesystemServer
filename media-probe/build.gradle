@@ -1,0 +1,29 @@
+apply plugin: 'com.android.application'
+
+android {
+    compileSdkVersion 23
+    buildToolsVersion '28.0.3'
+
+    defaultConfig {
+        applicationId "info.schnatterer.pmcaMediaProbe"
+        //noinspection MinSdkTooLow
+        minSdkVersion 10
+        //noinspection ExpiredTargetSdkVersion
+        targetSdkVersion 23
+        versionCode 2
+        versionName "0.2-probe"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+}
+
+dependencies {
+    compile 'com.github.ma1co.OpenMemories-Framework:framework:f8df350'
+    provided 'com.github.ma1co.OpenMemories-Framework:stubs:f8df350'
+    testImplementation 'junit:junit:4.12'
+}

@@ -1,159 +1,73 @@
-# Project Notes for Agents
+# AGENT.md
 
-## Language
+## Overview
 
-- Talk to the user in Ukrainian.
-- The user reads code and documentation in English.
-- Do not use Russian.
+1. Follow the behavioural guidelines below. 
+2. `AGENTS-old.md` is provided for the agents to know the context of another open-source developer's progress.  It is for reference only.  Do not follow it strictly.  In particular, the current developer does not speak Ukrainian.
 
-## Target Device
+## Behavioural Guidelines
 
-- This application runs on Sony Alpha cameras through the PlayMemories/OpenMemories environment.
-- The known target is Sony Alpha 6000.
-- Treat the runtime as an old Android/PMCA environment, not as a desktop Java 8 runtime.
-- Keep implementation compatible with the current project baseline: `minSdkVersion 10`, `compileSdkVersion 23`, Android Gradle Plugin 3.3.2.
-- Prefer `java.io.File`, basic `java.util`, and simple Java syntax.
-- Avoid relying on Java 8 runtime APIs such as `java.nio.file`, streams, `java.time`, or APIs that require desugaring.
+Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
 
-## Current Server
+**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
 
-- `HttpServer` extends NanoHTTPD `SimpleWebServer`.
-- The existing app serves a human HTML root page and then delegates other paths to the file server.
-- `CameraFileIndex` now owns the singleton cursor session for the machine API.
-- `FilesystemScanner` remains only as a compatibility helper for the HTML root page.
-- The HTML view still scans separately for videos, JPEGs, and RAWs, but that path is manual only.
+### 1. Think Before Coding
 
-## Product Goal
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
 
-Build a better camera-side HTTP server for automatic photo synchronization.
+Before implementing:
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them - don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
 
-Primary flow:
+### 2. Simplicity First
 
-1. User returns from a photo session.
-2. User turns on the camera and starts this app.
-3. A local photo server discovers or is configured with the camera URL.
-4. The local server asks the camera for cheap metadata pages.
-5. The local server compares camera metadata with its own library state.
-6. The local server downloads only missing files.
-7. The local server imports downloaded files into Immich or another library.
+**Minimum code that solves the problem. Nothing speculative.**
 
-The camera should stay dumb and lightweight. The local server owns sync state, deduplication, retry policy, and Immich integration.
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
 
-## API Design Constraints
+Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
 
-- SD cards may contain more than 10,000 files.
-- Most files are already synchronized.
-- Do not return the full file inventory as one large response.
-- Do not require holding a long-lived full inventory on disk.
-- Prefer one bounded cursor session, simple metadata, and resumable download.
-- Keep cursor state singleton and explicit.
-- Cursor payloads may be simple on the wire if the contract stays stable.
-- Avoid expensive checksums during listing. Path, mtime, size, and extension are cheap. Content hashes should be optional and requested only for a small selected set if ever needed.
-- Prefer a text line protocol over JSON. It is cheaper to generate on the camera and cheaper to parse incrementally on the Python side.
+### 3. Surgical Changes
 
-## Recommended Mini Protocol
+**Touch only what you must. Clean up only your own mess.**
 
-Use a versioned machine API under `/api/v1`.
+When editing existing code:
+- Don't "improve" adjacent code, comments, or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice unrelated dead code, mention it - don't delete it.
 
-Core endpoints:
+When your changes create orphans:
+- Remove imports/variables/functions that YOUR changes made unused.
+- Don't remove pre-existing dead code unless asked.
 
-- `GET /api/v1/hello.txt`
-- `POST /api/v1/cursor/create.txt`
-- `GET /api/v1/cursor/status.txt`
-- `GET /api/v1/cursor/files.txt`
-- `POST /api/v1/cursor/close.txt`
-- `GET /api/v1/file.txt`
-- `GET /api/v1/download`
+The test: Every changed line should trace directly to the user's request.
 
-`GET /api/v1/hello.txt` returns device and protocol capabilities as `text/plain`:
+### 4. Goal-Driven Execution
 
-```text
-protocol,pmca-sync,1
-device,Sony,ILCE-6000
-limits,100,200
-capabilities,text,cursor,status,singleton
+**Define success criteria. Loop until verified.**
+
+Transform tasks into verifiable goals:
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan:
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+3. [Step] → verify: [check]
 ```
 
-`POST /api/v1/cursor/create.txt` creates the single active cursor session.
+Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
-Supported query parameters:
+---
 
-- `modified_after`: epoch milliseconds lower bound.
-- `prefix`: path prefix under the camera storage root.
-- `kind`: `all`, `image`, `raw`, `video`, or `other`.
-- `force`: if truthy, close the active session first.
+**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
 
-If `kind` is omitted, the default cursor contents are media only:
-`image`, `raw`, and `video`. `other` is excluded unless explicitly requested.
-If `kind=all`, the cursor should include `other` as well.
-
-`GET /api/v1/cursor/status.txt` reports current cursor state.
-
-`GET /api/v1/cursor/files.txt` returns bounded metadata pages as `text/plain`.
-
-Supported query parameters:
-
-- `limit`: requested page size, capped by the server.
-
-Response shape:
-
-```text
-# pmca-sync cursor v=1 cursor=1 status=ready limit=100 count=1 has_more=1 matched=1 scanned=42 emitted=1 remaining=0 format=tsv fields=path,mtime,size,kind encoding=backslash
-/storage/sdcard0/DCIM/100MSDCF/DSC01234.ARW	1719850000123	24891234	raw
-```
-
-Only `path` is the identity. Do not include a separate `id`; it is redundant. Do not include `name`; the client can derive it from `path`. Use tab-separated records with backslash escaping for `\\`, tab, CR, and LF so the path stays readable and still parses safely.
-
-`size` should stay in the base record because `File.length()` is cheap and lets the Python client validate downloads. It is not a content hash.
-
-`kind` is optional but useful and cheap when derived from extension. It should never require reading file contents.
-
-`GET /api/v1/download?path=...` streams one file. Range support is a later enhancement if real camera testing needs it.
-
-`GET /api/v1/file.txt?path=...` returns one metadata line for one file. This is useful for revalidation before download.
-
-`POST /api/v1/cursor/close.txt` closes the active session and frees its memory.
-
-`GET /api/v1/status.txt` may remain as an alias to cursor status for older clients.
-
-The `matched` counter is current while scanning and final once the cursor is
-ready, closed, expired, or errored.
-
-## Cursor Strategy
-
-The first implementation should use one active bounded cursor session.
-
-Recommended behavior:
-
-- `create` starts one background scan for the chosen filter set.
-- The cursor keeps compact arrays of `path`, `mtime`, `size`, and `kind`.
-- `files` pages from that session until exhausted.
-- `close` cancels and releases the session.
-- `force=1` replaces a stale session.
-
-Do not add sorting or offset pagination to the MVP. The local server should own
-sync ordering, deduplication, and retry logic.
-
-## Scanner Direction
-
-Keep `FilesystemScanner` as a compatibility helper for the HTML page only.
-
-- one traversal implementation is enough for the HTML page
-- no Java 8-only filesystem APIs
-- prefer `java.io.File`, `ArrayDeque`, and simple lists
-
-## Python Client Responsibilities
-
-The Python/local server should:
-
-- store sync state locally
-- call `/api/v1/hello.txt`
-- create a cursor for the relevant sync window
-- page through cursor files until complete
-- compare by path, size, and mtime
-- download missing or changed files
-- retry failed downloads
-- import downloaded files into Immich
-- keep its own database of imported camera files
-
-The camera should not know about Immich.

@@ -1,10 +1,14 @@
 package info.schnatterer.pmcaFilesystemServer;
 
+import android.content.Context;
+
 import com.github.ma1co.openmemories.framework.DeviceInfo;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,14 +21,31 @@ public class HttpServer extends SimpleWebServer {
     static final String HOST = null; // bind to all interfaces by default
     static final String WWW_ROOT = "/";
     static final boolean QUIET = false;
+    private final CameraPhotoCatalog photos;
 
     public HttpServer() {
+        this((CameraPhotoCatalog) null);
+    }
+
+    public HttpServer(Context context) {
+        this(new CameraPhotoCatalog(context));
+    }
+
+    HttpServer(CameraPhotoCatalog photos) {
         super(HOST, PORT, new File(WWW_ROOT).getAbsoluteFile(), QUIET);
+        this.photos = photos;
     }
 
     @Override
     public Response serve(IHTTPSession session) {
         String uri = session.getUri();
+        if ("/api/v1/photos.txt".equals(uri) || "/api/v1/photos".equals(uri)
+                || "/api/v1/photo.txt".equals(uri) || "/api/v1/photo".equals(uri)
+                || "/api/v1/thumbnail".equals(uri) || "/api/v1/preview".equals(uri)) {
+            Response response = servePhotos(session);
+            response.addHeader("Cache-Control", "no-store");
+            return response;
+        }
         if ("/".equals(uri)) {
             return serveRoot();
         }
@@ -52,6 +73,68 @@ public class HttpServer extends SimpleWebServer {
             return serveDownload(session);
         }
         return super.serve(session);
+    }
+
+    private Response servePhotos(IHTTPSession session) {
+        if (session.getMethod() != Method.GET) {
+            return methodNotAllowed("GET required\n");
+        }
+        boolean listing = "/api/v1/photos.txt".equals(session.getUri()) || "/api/v1/photos".equals(session.getUri());
+        CameraPhotoCatalog.Query query = null;
+        long id = -1;
+        try {
+            if (listing) {
+                query = new CameraPhotoCatalog.Query(session.getParms());
+            } else {
+                id = Long.parseLong(session.getParms().get("id"));
+                if (id < 0) {
+                    throw new IllegalArgumentException("id must be nonnegative");
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "invalid photo query\n");
+        }
+        if (photos == null) {
+            return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, MIME_PLAINTEXT, "native photo API unavailable\n");
+        }
+        try {
+            if (listing) {
+                CameraPhotoCatalog.Page page = photos.query(query);
+                StringBuilder body = new StringBuilder("# pmca-photos v=1 count=");
+                body.append(page.photos.size()).append(" catalog_count=").append(page.catalogCount);
+                body.append(" has_more=").append(page.nextOffset >= 0 ? 1 : 0);
+                body.append(" next_offset=").append(page.nextOffset);
+                body.append(" format=tsv fields=id,captured_at,jpeg,raw\n");
+                for (CameraPhotoCatalog.Photo photo : page.photos) {
+                    body.append(photo.id).append('\t').append(photo.capturedAt).append('\t');
+                    body.append(photo.jpeg ? 1 : 0).append('\t').append(photo.raw ? 1 : 0).append('\n');
+                }
+                return newFixedLengthResponse(Response.Status.OK, MIME_PLAINTEXT, body.toString());
+            }
+            if ("/api/v1/photo.txt".equals(session.getUri()) || "/api/v1/photo".equals(session.getUri())) {
+                CameraPhotoCatalog.Details details = photos.details(id);
+                StringBuilder body = new StringBuilder("# pmca-photo v=1 id=");
+                body.append(id).append(" captured_at=").append(details.photo.capturedAt);
+                body.append(" count=").append(details.files.size());
+                body.append(" format=tsv fields=path,mtime,size,kind encoding=backslash\n");
+                for (CameraFileEntry file : details.files) {
+                    appendCursorLine(body, file.getPath(), file.getModifiedAt(), file.getSize(), file.getKind());
+                }
+                return newFixedLengthResponse(Response.Status.OK, MIME_PLAINTEXT, body.toString());
+            }
+            byte[] bytes = photos.rendition(id, "/api/v1/preview".equals(session.getUri()));
+            return newFixedLengthResponse(Response.Status.OK, "image/jpeg", new ByteArrayInputStream(bytes), bytes.length);
+        } catch (FileNotFoundException e) {
+            return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "photo or rendition not found\n");
+        } catch (IOException e) {
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "photo read failed\n");
+        } catch (RuntimeException e) {
+            return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, MIME_PLAINTEXT,
+                    "native photo API unavailable: " + escapeLineValue(e.toString()) + "\n");
+        } catch (LinkageError e) {
+            return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, MIME_PLAINTEXT,
+                    "native photo API unavailable: " + escapeLineValue(e.toString()) + "\n");
+        }
     }
 
     private Response serveHello() {
