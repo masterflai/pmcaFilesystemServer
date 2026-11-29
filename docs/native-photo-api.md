@@ -2,10 +2,10 @@
 
 The first Phase A implementation adds **photo catalog queries, original-file
 resolution, thumbnails, and previews** to the main filesystem-server app. It
-does not include the Phase B browser interface or ZIP downloads.
+is also used by the [Phase B browser and ZIP downloads](photo-browser.md).
 
 The native operations were proven by the A7II probe, and the integration has
-host-side tests. **The integrated HTTP version still needs an A7II test. Sony
+host-side tests. The user has confirmed Phase A integration on the A7II. **Sony
 platform 1.1 remains unverified until the NEX-5R run.** Only older image API
 entry points are used; newer shared/video provider classes are not required.
 
@@ -18,7 +18,7 @@ make apk-release-signed \
 ```
 
 Output: `app/build/outputs/apk/releaseSigned/app-releaseSigned.apk`, version
-**0.2.3-phaseA**. This is the main app, not PMCA Media Probe. Install with your
+**0.3.1-phaseB** (including the Phase A API). This is the main app, not PMCA Media Probe. Install with your
 usual PMCA workflow, or:
 
 ```bash
@@ -179,15 +179,15 @@ context lookup, matching PMCADemo, and checks for a missing service before
 registering receivers or enabling Wi-Fi. Pausing a screen whose startup was
 skipped no longer attempts to unregister receivers or disable the missing
 service. If lookup still returns null, the screen says to use normal Wi-Fi
-instead of throwing a null-pointer exception. Successful Wi-Fi Direct operation
-after the context change still requires a camera test.
+instead of throwing a null-pointer exception. This guard alone did not restore
+Wi-Fi Direct connectivity.
 
 The subsequent A7II test still returned a null legacy service with activity
 context. Version **0.2.3** therefore adds a separate newer `wifip2p` path, while
 preserving the legacy service for older cameras. It waits for Wi-Fi/Direct/P2P
 readiness and group information before starting HTTP and displaying credentials.
-See [Wi-Fi Direct modes and testing](wifi-direct.md) for details. The new radio
-path still needs an A7II test; the null guard alone was not a connectivity fix.
+See [Wi-Fi Direct modes and testing](wifi-direct.md) for details. The user
+subsequently confirmed this newer radio path works on the A7II.
 
 If Wi-Fi Direct still fails:
 

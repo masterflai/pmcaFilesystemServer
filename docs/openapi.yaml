@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: pmcaFilesystemServer Sync and Photo API
-  version: 1.1.0
+  version: 1.2.0
   description: >
     Small camera-side sync API for Sony OpenMemories / PlayMemories cameras.
     All machine endpoints return text/plain except file downloads and JPEG
@@ -14,6 +14,83 @@ servers:
         default: 192.168.12.220
         description: Camera LAN IP address.
 paths:
+  /api/v1/original:
+    get:
+      summary: Download one native-catalog original as an attachment
+      description: Independent of the sync cursor. Canonical paths must remain under storage/DCIM.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: kind
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [image, raw]
+      responses:
+        "200":
+          description: Original attachment with fixed length and Content-Disposition filename.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid identity or outside-storage path.
+        "404":
+          description: Original no longer available.
+        "405":
+          description: GET required.
+        "500":
+          description: Storage read failure.
+        "503":
+          description: Native API unavailable.
+  /api/v1/photos.zip:
+    get:
+      summary: Stream a bounded ZIP of native-catalog originals
+      description: >
+        Independent of the sync cursor. Sequential level-0 deflate, no staging or
+        full-file buffering. At most 200 files and 1073741824 bytes of original
+        data (ZIP overhead is additional); no ZIP64 or range/resume support.
+        Safe DCIM/folder/filename entries preserve duplicate basenames. Preflight
+        validates identities, containment, duplicates, and size. Later read errors
+        interrupt the transfer; discard incomplete downloads and retry. Only one
+        ZIP producer per server instance may stream at a time.
+      parameters:
+        - name: files
+          in: query
+          required: true
+          description: Comma-separated id:kind tokens, where kind is image or raw.
+          example: '7:image,7:raw'
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 6000
+      responses:
+        "200":
+          description: Chunked ZIP attachment named PMCA-PHOTOS.zip.
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid, duplicate, excessive-count, or oversized selection.
+        "404":
+          description: An original is missing; refresh the selection.
+        "405":
+          description: GET required; HEAD does not start a ZIP.
+        "409":
+          description: Another ZIP producer is streaming; wait and retry.
+        "500":
+          description: Storage read failure before streaming.
+        "503":
+          description: Native API unavailable.
   /api/v1/hello.txt:
     get:
       summary: Probe the sync API

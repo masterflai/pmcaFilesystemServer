@@ -10,10 +10,10 @@ files, including a multiple-file ZIP download.
 This is an implementation plan, not a statement that these features or API 1.1
 compatibility have already been implemented or verified.
 
-Current progress: the first Phase A HTTP implementation and a computer-side
-query utility are available; see [native photo API](native-photo-api.md).
-The [A7II probe](media-probe-results-a7ii.md) validates the underlying operations.
-The integrated HTTP build and platform 1.1 still require camera validation.
+Current progress: Phase A HTTP integration and Wi-Fi Direct have been user-tested
+on A7II; see [native photo API](native-photo-api.md). Phase B is implemented with
+host/browser tests; see [photo browser](photo-browser.md) for limits and remaining
+camera/iPhone acceptance checks. Platform 1.1 still requires the NEX-5R test.
 
 Constraints:
 

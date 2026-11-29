@@ -31,6 +31,13 @@ and its URL is displayed. There you can download all data from the camera, like 
 
 This works around the constraint of certain Sony cameras where videos can not be downloaded via WiFi.
 
+**0.3.1-phaseB:** the camera URL now opens a responsive photo gallery for
+computers and phones: date/type filters, thumbnails, previews, original-file
+selection, and streamed ZIP downloads. Large selections are split into parts
+of at most 200 files / 1 GiB of original data. The previous file/video browser
+is available at `/legacy`. See [photo browser instructions](docs/photo-browser.md)
+for installation, iPhone extraction, limits, and camera testing still required.
+
 <font color="red">⚠</font>  The Web Server exposes the whole file system without authentication to everyone on the same network 
 as the camera. Make sure to run this in a private network, using WiFi direct or by using your 
 Mobile's Hotspot.
@@ -116,8 +123,8 @@ python3 tools/camera_photos.py --base-url http://camera-ip:8080 --from 2026-11-0
 
 See [docs/native-photo-api.md](docs/native-photo-api.md) for APK installation,
 timezone handling, rendition downloads, and validation instructions. The native
-operations have been tested on A7II; the integrated version and Sony platform
-1.1 compatibility still need camera testing. The existing sync API below keeps
+operations and Phase A integration have been tested on A7II; Phase B and Sony
+platform 1.1 compatibility still need camera testing. The existing sync API below keeps
 its filesystem modification-time semantics.
 
 # Planned Sync API

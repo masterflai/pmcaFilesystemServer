@@ -17,8 +17,8 @@ android {
         minSdkVersion 10
         //noinspection ExpiredTargetSdkVersion
         targetSdkVersion 23
-        versionCode 6
-        versionName "0.2.3-phaseA"
+        versionCode 8
+        versionName "0.3.1-phaseB"
     }
     buildTypes {
         release {

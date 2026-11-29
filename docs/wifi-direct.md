@@ -18,7 +18,8 @@ added in **Sony API revision 8**, under the **`wifip2p`** service. It extends th
 Android `WifiP2pManager` and adds an asynchronous
 `setDirectEnabled(Channel, boolean, ActionListener)` method. This is distinct
 from the older `wifi-direct` service. The A7II reports revision 10, making it a
-candidate for this newer path, but the service still needs camera verification.
+candidate for this newer path. The user subsequently confirmed that version
+0.2.3-phaseA Wi-Fi Direct works on the A7II.
 
 ## Version 0.2.3 behavior
 
@@ -85,7 +86,8 @@ Wi-Fi/P2P acknowledgements, duplicate events, group-info readiness, HTTP failure
 timeouts, cleanup requests, and stale callbacks. Android framework and radio
 operations are mocked; these are **not hardware connectivity tests**. The SDK
 stubs and other camera implementations establish the API shape, not success on
-this A7II. No successful new-path A7II result has been recorded yet.
+this A7II. A successful new-path A7II result was subsequently reported by the
+user; repeated teardown/reopen and older-body compatibility still need testing.
 
 References:
 

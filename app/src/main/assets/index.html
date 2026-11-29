@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Camera photos</title>
+  <link rel="stylesheet" href="/gallery.css">
+  <script src="/gallery.js" defer></script>
+</head>
+<body>
+  <header><h1>Camera photos</h1><a href="/legacy">Legacy file browser</a></header>
+  <main>
+    <p>Browse JPEG and RAW photos. Previews are JPEG images, not originals.</p>
+    <form id="filters">
+      <label>From (inclusive)<input id="from" type="date"></label>
+      <label>Through (inclusive)<input id="through" type="date"></label>
+      <label>Date time zone<select id="zone"><option value="local">This device’s time zone</option><option value="utc">UTC</option></select></label>
+      <label>Photo type<select id="kind"><option value="all">JPEG + RAW</option><option value="image">JPEG</option><option value="raw">RAW</option></select></label>
+      <button type="submit">Apply filters</button>
+    </form>
+    <p id="zone-note"></p>
+    <section class="selection" aria-label="Selected originals">
+      <strong id="selection-total" aria-live="polite">0 files selected · 0 B</strong>
+      <div class="actions"><button id="select-page" type="button">Select this page</button><button id="clear" type="button">Clear selection</button><button id="prepare" type="button" disabled>Prepare ZIP downloads</button></div>
+      <p>Selections stay across pages and filters until cleared. Each ZIP is limited to 200 files and 1 GiB of originals.</p>
+      <div id="bundles"></div>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <p id="error" role="alert"></p>
+    <nav class="actions" aria-label="Result pages"><button id="previous" type="button" disabled>Previous page</button><button id="next" type="button" disabled>Next page</button></nav>
+    <div id="gallery" aria-label="Photos"></div>
+    <p><a href="#status" class="download">Back to page controls</a></p>
+    <details><summary>Download help &amp; network safety</summary>
+      <p>Download one ZIP part at a time. Your browser shows download progress; this page cannot tell when a download finishes. Keep the camera app open. If a download fails, discard the incomplete ZIP and retry from the beginning. If another ZIP is streaming, wait and retry.</p>
+      <p>On iPhone: open Safari’s Downloads, then tap the ZIP in Files to extract it. Keep space for both the ZIP and extracted originals. Extraction does not import into Photos, and RAW viewing depends on your device. Downloading requires no internet connection.</p>
+      <p>This server has no login or encryption and exposes the camera filesystem. Use only a trusted Wi-Fi network. Videos and unregistered files remain in the legacy browser.</p>
+    </details>
+    <noscript>This photo browser requires JavaScript. Use the legacy file browser instead.</noscript>
+  </main>
+  <div id="preview" class="overlay" role="dialog" aria-modal="true" aria-labelledby="preview-title" hidden>
+    <div class="dialog"><div class="preview-heading"><h2 id="preview-title">Photo preview</h2><button id="close-preview" type="button">Close preview</button></div>
+      <p id="preview-status" role="status"></p><img id="preview-image" alt="JPEG preview of selected photo" hidden><div id="originals"></div>
+    </div>
+  </div>
+</body>
+</html>

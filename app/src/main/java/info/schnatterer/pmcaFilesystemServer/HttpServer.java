@@ -1,6 +1,7 @@
 package info.schnatterer.pmcaFilesystemServer;
 
 import android.content.Context;
+import android.os.Environment;
 
 import com.github.ma1co.openmemories.framework.DeviceInfo;
 
@@ -9,6 +10,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -22,6 +24,8 @@ public class HttpServer extends SimpleWebServer {
     static final String WWW_ROOT = "/";
     static final boolean QUIET = false;
     private final CameraPhotoCatalog photos;
+    private Context assetContext;
+    private final PhotoArchive archives = new PhotoArchive();
 
     public HttpServer() {
         this((CameraPhotoCatalog) null);
@@ -29,6 +33,7 @@ public class HttpServer extends SimpleWebServer {
 
     public HttpServer(Context context) {
         this(new CameraPhotoCatalog(context));
+        assetContext = context.getApplicationContext();
     }
 
     HttpServer(CameraPhotoCatalog photos) {
@@ -39,6 +44,14 @@ public class HttpServer extends SimpleWebServer {
     @Override
     public Response serve(IHTTPSession session) {
         String uri = session.getUri();
+        if ("/".equals(uri) || "/gallery.js".equals(uri) || "/gallery.css".equals(uri)) {
+            return serveAsset(session);
+        }
+        if ("/api/v1/photos.zip".equals(uri) || "/api/v1/original".equals(uri)) {
+            Response response = serveOriginals(session);
+            response.addHeader("Cache-Control", "no-store");
+            return response;
+        }
         if ("/api/v1/photos.txt".equals(uri) || "/api/v1/photos".equals(uri)
                 || "/api/v1/photo.txt".equals(uri) || "/api/v1/photo".equals(uri)
                 || "/api/v1/thumbnail".equals(uri) || "/api/v1/preview".equals(uri)) {
@@ -46,7 +59,7 @@ public class HttpServer extends SimpleWebServer {
             response.addHeader("Cache-Control", "no-store");
             return response;
         }
-        if ("/".equals(uri)) {
+        if ("/legacy".equals(uri)) {
             return serveRoot();
         }
         if ("/api/v1/hello.txt".equals(uri) || "/api/v1/hello".equals(uri)) {
@@ -73,6 +86,61 @@ public class HttpServer extends SimpleWebServer {
             return serveDownload(session);
         }
         return super.serve(session);
+    }
+
+    protected InputStream openAsset(String name) throws IOException {
+        if (assetContext == null) throw new FileNotFoundException("assets unavailable");
+        return assetContext.getAssets().open(name);
+    }
+
+    protected File storageRoot() { return Environment.getExternalStorageDirectory(); }
+
+    private Response serveAsset(IHTTPSession session) {
+        if (session.getMethod() != Method.GET && session.getMethod() != Method.HEAD) {
+            return methodNotAllowed("GET or HEAD required\n");
+        }
+        String name = "/".equals(session.getUri()) ? "index.html" : session.getUri().substring(1);
+        try {
+            String mime = name.endsWith(".js") ? "application/javascript" : name.endsWith(".css") ? "text/css" : MIME_HTML;
+            Response response = newChunkedResponse(Response.Status.OK, mime + "; charset=utf-8", openAsset(name));
+            response.addHeader("Cache-Control", "no-cache");
+            response.addHeader("X-Content-Type-Options", "nosniff");
+            return response;
+        } catch (IOException e) {
+            return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "asset unavailable\n");
+        }
+    }
+
+    private Response serveOriginals(IHTTPSession session) {
+        if (session.getMethod() != Method.GET) return methodNotAllowed("GET required\n");
+        if (photos == null) return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, MIME_PLAINTEXT, "native photo API unavailable\n");
+        try {
+            Response response;
+            String filename;
+            if ("/api/v1/photos.zip".equals(session.getUri())) {
+                List<File> files = PhotoArchive.validate(photos, storageRoot(), session.getParms().get("files"));
+                InputStream stream = archives.open(files, storageRoot());
+                if (stream == null) return newFixedLengthResponse(Response.Status.CONFLICT, MIME_PLAINTEXT, "another ZIP is streaming; wait and retry\n");
+                response = newChunkedResponse(Response.Status.OK, "application/zip", stream);
+                filename = "PMCA-PHOTOS.zip";
+            } else {
+                File file = PhotoArchive.original(photos, storageRoot(), Long.parseLong(session.getParms().get("id")), session.getParms().get("kind"));
+                response = newFixedLengthResponse(Response.Status.OK, "application/octet-stream", new FileInputStream(file), file.length());
+                filename = file.getName().replaceAll("[^A-Za-z0-9._-]", "_");
+            }
+            response.addHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
+            return response;
+        } catch (IllegalArgumentException e) {
+            return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, e.getMessage() + "\n");
+        } catch (FileNotFoundException e) {
+            return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "original missing; refresh selection\n");
+        } catch (IOException e) {
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "original read failed\n");
+        } catch (RuntimeException e) {
+            return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, MIME_PLAINTEXT, "native photo API unavailable\n");
+        } catch (LinkageError e) {
+            return newFixedLengthResponse(Response.Status.SERVICE_UNAVAILABLE, MIME_PLAINTEXT, "native photo API unavailable\n");
+        }
     }
 
     private Response servePhotos(IHTTPSession session) {

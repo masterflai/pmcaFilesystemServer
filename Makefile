@@ -9,6 +9,7 @@ APK_DEBUG := app/build/outputs/apk/debug/app-debug.apk
 APK_RELEASE_SIGNED := app/build/outputs/apk/releaseSigned/app-releaseSigned.apk
 APK_MEDIA_PROBE := media-probe/build/outputs/apk/release/media-probe-release.apk
 PYTHON ?= python3
+NODE ?= node
 CAMERA_BASE_URL ?=
 SYNC_DEST_DIR ?=
 PROBE_ARGS ?=
@@ -19,7 +20,7 @@ GRADLE_ENV := JAVA_HOME="$(JAVA8_HOME)" ANDROID_SDK_ROOT="$(ANDROID_SDK_ROOT)" A
 
 .PHONY: help doctor build build-no-tests test test-unit apk apk-debug apk-release apk-release-signed clean \
 	adb-connect adb-packages adb-install-debug adb-install-release-signed adb-uninstall \
-	adb-reinstall-debug adb-reinstall-release-signed camera-probe camera-sync camera-photos test-tools apk-media-probe test-media-probe
+	adb-reinstall-debug adb-reinstall-release-signed camera-probe camera-sync camera-photos test-tools apk-media-probe test-media-probe test-gallery test-gallery-browser
 
 help:
 	@printf '%s\n' \
@@ -45,6 +46,8 @@ help:
 		'  make camera-sync     - Download files from camera into a local directory' \
 		'  make camera-photos   - Query native photos; optional details/thumbnails/previews' \
 		'  make test-tools      - Run Python client tests' \
+		'  make test-gallery    - Run dependency-free gallery logic tests (Node.js)' \
+		'  make test-gallery-browser - Run desktop/mobile tests (requires Playwright)' \
 		'  make clean           - Clean build outputs' \
 		'  make doctor          - Print configured paths'
 
@@ -121,6 +124,12 @@ camera-photos:
 
 test-tools:
 	@$(PYTHON) -m unittest discover -s tools/tests -v
+
+test-gallery:
+	@$(NODE) --test tools/gallery.test.cjs
+
+test-gallery-browser:
+	@$(NODE) tools/gallery-browser-test.cjs
 
 clean:
 	@$(GRADLE_ENV) $(GRADLEW) clean
