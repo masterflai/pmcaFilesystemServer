@@ -12,11 +12,10 @@ greatly inspired by the following existing open source PMCA Apps
 * [LubikR/SynologyUploader](https://github.com/LubikR/SynologyUploader)
 * [Bostwickenator/STGUploader](https://github.com/Bostwickenator/STGUploader)
 
-# Pre-release of new UI
+# New Web UI with Better Phone Support and ZIP download 
 
-The PR for the new user interface hase been dangling for years. Now there is a pre-release that can be installed via Sony-PMCA-RE or through adb. See [#4](https://github.com/schnatterer/pmcaFilesystemServer/pull/4).
-
-<img src="https://user-images.githubusercontent.com/1522953/88163092-7608fe80-cc12-11ea-8db7-9d0efad416be.png" height="240px">&nbsp;&nbsp;&nbsp;&nbsp;<img src="https://user-images.githubusercontent.com/1522953/88175996-ef125100-cc26-11ea-83ce-7c54c6b1f269.png" height="240px"> 
+See the release page
+<img width="2042" height="1558" alt="Screenshot from 2026-11-29 04-10-52" src="https://github.com/user-attachments/assets/20b6e3f8-4438-4054-ba22-e7086a5505f0" />
 
 # Installation 
 
