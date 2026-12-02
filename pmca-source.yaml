@@ -1,0 +1,10 @@
+---
+package: info.schnatterer.pmcaFilesystemServer
+name: pmcaFilesystemServer
+author: yangwenbo99
+desc: Serves the camera's file system over HTTP, with a photo browser and ZIP download
+homepage: https://github.com/yangwenbo99/pmcaFilesystemServer
+release:
+  type: github
+  user: yangwenbo99
+  repo: pmcaFilesystemServer
